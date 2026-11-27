@@ -2,6 +2,10 @@
 
 **Version 0.4 — under active development.**
 
+**Status: prototype, built with AI.** Weaver was built in about 72 hours with an AI coding agent (Claude Code), as a planning tool for later projects. I drafted the design, made decisions, and reviewed every change; the agent wrote the production code and tests. Commits co-written by the agent carry a "Co-Authored-By" line.
+
+---
+
 Weaver turns a plan, written as a small TOML file, into views you can read and share:
 
 | File | What it is |
