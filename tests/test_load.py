@@ -382,3 +382,47 @@ class TestReworks(unittest.TestCase):
                      {**self.old, "deps": ["mid"]}, schema=3)
         self.assertIn("node 'fix': reworks 'old', which depends on it (a rework comes after "
                       "what it fixes)", _errors(plan))
+
+
+class TestARefusedNodeKeepsItsId(unittest.TestCase):
+    """A node refused for one of its own fields still exists: whoever refers to it must not
+    be told it is unknown, or one fault reads as two."""
+
+    bad = {"id": "bad", "title": "x", "status": "wip", "files": ["f"]}
+    its_own_error = "node 'bad': 'status' must be one of"
+
+    def _only_its_own_error(self, *others: dict, **top: list) -> None:
+        errors = _errors({**_plan(self.bad, *others, schema=3), **top})
+        self.assertEqual(len(errors), 1, errors)
+        self.assertIn(self.its_own_error, errors[0])
+
+    def test_whoever_refers_to_it_reports_nothing(self):
+        cases = [
+            ("build seam", {"deps": ["bad"]}),
+            ("runtime seam", {"runtime_deps": ["bad"]}),
+            ("rework", {"reworks": ["bad"]}),
+        ]
+        for name, reference in cases:
+            with self.subTest(name):
+                self._only_its_own_error({"id": "other", "title": "y", **reference})
+
+    def test_an_acknowledgement_naming_it_reports_nothing(self):
+        other = {"id": "other", "title": "y", "files": ["f"]}
+        self._only_its_own_error(
+            other, overlap=[{"file": "f", "nodes": ["bad", "other"], "reason": "r"}])
+
+    def test_a_truly_unknown_id_is_still_reported(self):
+        other = {"id": "other", "title": "y", "files": ["f"],
+                 "deps": ["bad", "zz"], "reworks": ["yy"]}
+        errors = _errors({**_plan(self.bad, other, schema=3),
+                          "overlap": [{"file": "f", "nodes": ["other", "xx"], "reason": "r"}]})
+        self.assertIn("node 'other': unknown dependency 'zz'", errors)
+        self.assertIn("node 'other': reworks unknown node 'yy'", errors)
+        self.assertIn("overlap #1: unknown node 'xx'", errors)
+        self.assertEqual([e for e in errors if "'bad'" in e and "unknown" in e], [])
+
+    def test_a_node_without_a_usable_id_is_still_unknown(self):
+        """Refused because its id is malformed: there is no id to keep."""
+        errors = _errors(_plan({"id": "a b", "title": "x"},
+                               {"id": "other", "title": "y", "deps": ["a b"]}))
+        self.assertIn("node 'other': unknown dependency 'a b'", errors)

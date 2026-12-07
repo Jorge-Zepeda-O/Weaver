@@ -63,8 +63,9 @@ def parse_plan(data: dict[str, Any]) -> Plan:
 
     nodes = [n for n in (_parse_node(i, raw, schema, errors) for i, raw in enumerate(raw_nodes))
              if n]
-    _check_ids_and_refs(nodes, errors)
-    acknowledgements = _acknowledgements(data.get("overlap"), schema, nodes, errors)
+    refused = _refused_ids(raw_nodes, nodes)
+    _check_ids_and_refs(nodes, refused, errors)
+    acknowledgements = _acknowledgements(data.get("overlap"), schema, nodes, refused, errors)
     if not errors:
         _check_acyclic(nodes, errors)
     if not errors:
@@ -209,6 +210,7 @@ def _normalised(path: str) -> str:
 
 
 def _acknowledgements(raw: Any, schema: int, nodes: list[Node],
+                      refused: frozenset[str],
                       errors: list[str]) -> tuple[Acknowledgement, ...]:
     """A3-3: the plan's [[overlap]] entries. Each names a file and the nodes that may share
     it, and must say why. A named node must list the file, so a typo cannot acknowledge
@@ -240,6 +242,8 @@ def _acknowledgements(raw: Any, schema: int, nodes: list[Node],
         if not isinstance(reason, str) or not reason.strip():
             errors.append(f"{where}: 'reason' is required: say why the overlap is safe")
         for node_id in ids:
+            if node_id in refused:
+                continue
             if node_id not in files_of:
                 errors.append(f"{where}: unknown node '{node_id}'")
             elif file.strip() and file not in files_of[node_id]:
@@ -249,7 +253,17 @@ def _acknowledgements(raw: Any, schema: int, nodes: list[Node],
     return tuple(found)
 
 
-def _check_ids_and_refs(nodes: list[Node], errors: list[str]) -> None:
+def _refused_ids(raw_nodes: list[Any], nodes: list[Node]) -> frozenset[str]:
+    """Ids of nodes that were refused for one of their own fields. Such a node exists, so a
+    reference to it is not an unknown id: its own error is the one to report."""
+    written = {raw["id"] for raw in raw_nodes
+               if isinstance(raw, dict) and isinstance(raw.get("id"), str)
+               and _NODE_ID.match(raw["id"])}
+    return frozenset(written - {node.id for node in nodes})
+
+
+def _check_ids_and_refs(nodes: list[Node], refused: frozenset[str],
+                        errors: list[str]) -> None:
     seen: set[str] = set()
     for node in nodes:
         if node.id in seen:
@@ -260,7 +274,7 @@ def _check_ids_and_refs(nodes: list[Node], errors: list[str]) -> None:
         for dep_id in dep_ids:
             if dep_id == node.id:
                 errors.append(f"node '{node.id}': depends on itself")
-            elif dep_id not in seen:
+            elif dep_id not in seen and dep_id not in refused:
                 errors.append(f"node '{node.id}': unknown dependency '{dep_id}'")
         for dep_id in sorted({d for d in dep_ids if dep_ids.count(d) > 1}):
             errors.append(f"node '{node.id}': '{dep_id}' listed more than once "
@@ -268,7 +282,7 @@ def _check_ids_and_refs(nodes: list[Node], errors: list[str]) -> None:
         for target in node.reworks:
             if target == node.id:
                 errors.append(f"node '{node.id}': reworks itself")
-            elif target not in seen:
+            elif target not in seen and target not in refused:
                 errors.append(f"node '{node.id}': reworks unknown node '{target}'")
         for target in sorted({t for t in node.reworks if node.reworks.count(t) > 1}):
             errors.append(f"node '{node.id}': reworks '{target}' more than once")
