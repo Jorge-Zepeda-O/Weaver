@@ -29,11 +29,12 @@ The same plan as [Markdown](docs/example/PLAN.md) and as a [PDF](docs/example/PL
 
 ```sh
 python -m weaver build examples/weaver_plan.toml -o out/
-python -m weaver snapshot _weave/plan.toml -d _weave/snapshots/
-python -m weaver history _weave/snapshots/
+python -m weaver build _weave/main.toml -o _weave/out/main/
+python -m weaver snapshot _weave/main.toml -d _weave/snapshots/main/
+python -m weaver history _weave/snapshots/main/
 ```
 
-The examples keep a project's plan and its snapshots together in a `_weave/` folder. That is a convention; Weaver accepts any path.
+The examples keep a project's plans in a `_weave/` folder: the first plan is `main.toml`, a further one is named for its part of the project (`_weave/<name>.toml`), and each plan renders to and snapshots into its own subfolder of `out/` and `snapshots/`. Give each plan its own snapshots folder: `history` reads one folder as one plan's timeline. That is a convention; Weaver accepts any path.
 
 `build` renders the views and checks the plan (see [Checks](#checks)). Exit codes: `0` built · `1` the plan is invalid (every problem is listed, not just the first) · `2` wrong invocation or unreadable file · `3` with `--strict`, a check that fails it (the views are still built).
 
