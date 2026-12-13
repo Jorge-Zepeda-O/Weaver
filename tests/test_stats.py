@@ -109,14 +109,29 @@ class TestNothingDropped(unittest.TestCase):
             with self.subTest(table=label):
                 self.assertEqual(sum(counts.values()), stats.total)
 
-    def test_a_value_outside_the_vocabulary_is_counted_after_it(self):
-        # The loader refuses such a value; a Plan built in code is not validated.
-        odd = Node(id="x", title="x", status="parked", scope="Z")  # type: ignore[arg-type]
+    def test_a_value_outside_the_vocabulary_is_counted_after_it_in_every_table(self):
+        # The loader refuses such values; a Plan built in code is not validated.
+        odd = Node(id="x", title="x", status="parked", kind="spike",  # type: ignore[arg-type]
+                   scope="Z", amount="Y", complexity="X")
         stats = _stats(Plan(title="T", nodes=(Node(id="a", title="a"), odd)))
-        self.assertEqual(list(stats.status)[-1], "parked")
-        self.assertEqual(stats.status["parked"], 1)
-        self.assertEqual(list(stats.dimensions["scope"])[-1], "Z")
-        self.assertEqual(sum(stats.dimensions["scope"].values()), 2)
+        tables = [("status", stats.status, STATUSES, "parked"),
+                  ("kind", stats.kind, KINDS, "spike"),
+                  *((f"dimension {name}", stats.dimensions[name], (*codes, UNASSESSED), value)
+                    for (name, codes), value in zip(DIMENSIONS.items(), ("Z", "Y", "X")))]
+        for label, counts, vocabulary, value in tables:
+            with self.subTest(table=label):
+                self.assertEqual(list(counts), [*vocabulary, value])
+                self.assertEqual(counts[value], 1)
+                self.assertEqual(sum(counts.values()), 2)
+
+    def test_values_outside_the_vocabulary_keep_their_first_seen_order(self):
+        nodes = tuple(Node(id=s, title=s, status=s) for s in ("zeta", "alpha", "zeta"))  # type: ignore[arg-type]
+        stats = _stats(Plan(title="T", nodes=nodes))
+        self.assertEqual(list(stats.status.items())[len(STATUSES):], [("zeta", 2), ("alpha", 1)])
+
+    def test_group_names_are_counted_exactly_as_written(self):
+        stats = _stats(_plan(_node("a", group="A"), _node("b", group="a"), _node("c", group="a ")))
+        self.assertEqual(stats.group, {"A": 1, "a": 1, "a ": 1})
 
 
 class TestPure(unittest.TestCase):
